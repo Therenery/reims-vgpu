@@ -149,9 +149,10 @@ fn surface(glyph: &Glyph, size: (u32, u32)) -> Option<*mut SDL_Surface> {
     Some(surface)
 }
 
-/// `glyph`'s pixels resampled to `size` by nearest pixel: `size.1` rows of `size.0 * 4` RGBA
-/// bytes. A pixel the glyph's bytes do not cover is transparent. `None` for a glyph or a size
-/// with no pixels.
+/// `glyph`'s pixels resampled to `size` with premultiplied-alpha bilinear filtering: `size.1`
+/// rows of `size.0 * 4` RGBA bytes. At exact 1:1 size, returns the glyph's pixels unchanged.
+/// A pixel the glyph's bytes do not cover is transparent. `None` for a glyph or a size with no
+/// pixels.
 pub(crate) fn resample(glyph: &Glyph, size: (u32, u32)) -> Option<Vec<u8>> {
     let (gw, gh) = (
         usize::try_from(glyph.width).ok()?,
@@ -162,14 +163,56 @@ pub(crate) fn resample(glyph: &Glyph, size: (u32, u32)) -> Option<Vec<u8>> {
         return None;
     }
     let mut out = vec![0u8; w.checked_mul(h)?.checked_mul(4)?];
+    if (w, h) == (gw, gh) {
+        let len = (gw * gh * 4).min(glyph.rgba.len());
+        out[..len].copy_from_slice(&glyph.rgba[..len]);
+        return Some(out);
+    }
+    let sample = |sx: usize, sy: usize| -> [f64; 4] {
+        let at = (sy * gw + sx) * 4;
+        if let Some(src) = glyph.rgba.get(at..at + 4) {
+            let a = f64::from(src[3]) / 255.0;
+            [
+                f64::from(src[0]) * a,
+                f64::from(src[1]) * a,
+                f64::from(src[2]) * a,
+                f64::from(src[3]),
+            ]
+        } else {
+            [0.0; 4]
+        }
+    };
     for (y, row) in out.chunks_exact_mut(w * 4).enumerate() {
-        let sy = y * gh / h;
+        let fy = ((y as f64 + 0.5) * gh as f64 / h as f64 - 0.5).clamp(0.0, (gh - 1) as f64);
+        let y0 = fy.floor() as usize;
+        let y1 = (y0 + 1).min(gh - 1);
+        let ty = fy - y0 as f64;
         for (x, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            let sx = x * gw / w;
-            let at = (sy * gw + sx) * 4;
-            if let Some(src) = glyph.rgba.get(at..at + 4) {
-                px.copy_from_slice(src);
+            let fx = ((x as f64 + 0.5) * gw as f64 / w as f64 - 0.5).clamp(0.0, (gw - 1) as f64);
+            let x0 = fx.floor() as usize;
+            let x1 = (x0 + 1).min(gw - 1);
+            let tx = fx - x0 as f64;
+            let c00 = sample(x0, y0);
+            let c10 = sample(x1, y0);
+            let c01 = sample(x0, y1);
+            let c11 = sample(x1, y1);
+            let w00 = (1.0 - tx) * (1.0 - ty);
+            let w10 = tx * (1.0 - ty);
+            let w01 = (1.0 - tx) * ty;
+            let w11 = tx * ty;
+            let a_byte = (c00[3] * w00 + c10[3] * w10 + c01[3] * w01 + c11[3] * w11).clamp(0.0, 255.0);
+            let a = a_byte / 255.0;
+            if a > 1e-6 {
+                for i in 0..3 {
+                    let premul = c00[i] * w00 + c10[i] * w10 + c01[i] * w01 + c11[i] * w11;
+                    px[i] = (premul / a).round().clamp(0.0, 255.0) as u8;
+                }
+            } else {
+                px[0] = 0;
+                px[1] = 0;
+                px[2] = 0;
             }
+            px[3] = a_byte.round() as u8;
         }
     }
     Some(out)
@@ -192,17 +235,20 @@ mod tests {
         }
     }
 
-    /// At its own size the glyph is its own pixels; doubled, each pixel is a 2×2 block
+    /// At its own size the glyph is its own pixels; doubled, corners keep their colours and
+    /// transparent regions do not bleed black into opaque neighbours
     #[test]
     fn a_glyph_is_resampled_by_nearest_pixel() {
         assert_eq!(resample(&glyph(), (2, 2)), Some(glyph().rgba));
         let doubled = resample(&glyph(), (4, 4)).unwrap();
         let px = |x: usize, y: usize| &doubled[(y * 4 + x) * 4..(y * 4 + x) * 4 + 4];
         assert_eq!(px(0, 0), &[255, 0, 0, 255]);
-        assert_eq!(px(1, 1), &[255, 0, 0, 255]);
-        assert_eq!(px(2, 0), &[0, 255, 0, 255]);
+        assert_eq!(px(3, 0), &[0, 255, 0, 255]);
         assert_eq!(px(0, 3), &[0, 0, 255, 255]);
         assert_eq!(px(3, 3), &[0, 0, 0, 0]);
+        // Transparent-adjacent pixel keeps pure green without black fringe
+        assert_eq!(&px(3, 1)[..3], &[0, 255, 0]);
+        assert!(px(3, 1)[3] > 0 && px(3, 1)[3] < 255);
     }
 
     /// A glyph short of its bytes is transparent where they run out; one with no pixels is none

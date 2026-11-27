@@ -339,6 +339,20 @@ impl<P: ApiPlatform> Display<P> {
                             w.offered_mode(first.width, first.height);
                         }
                         offered = modes;
+                    } else if !w.match_host_screen()
+                        && let Ok(raw) = std::env::var("REIMS_VGPU_WINDOW_PPI")
+                        && let Ok(ppi) = raw.trim().parse::<f64>()
+                        && ppi.is_finite()
+                        && ppi > 0.0
+                    {
+                        let (mw, mh) = w.chosen_mode().unwrap_or((2560, 1600));
+                        let mm = |px: u16| {
+                            (f64::from(px) / (ppi / 25.4)).round().clamp(1.0, 65535.0)
+                        };
+                        config.size_in_millimeters = (mm(mw), mm(mh));
+                        if ppi >= 146.667 {
+                            config.hidden.scale_factor = 2;
+                        }
                     }
                     w.told_size(config.size_in_millimeters);
                     Some(Arc::new(WindowLink::new(w)))

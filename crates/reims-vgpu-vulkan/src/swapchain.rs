@@ -511,13 +511,33 @@ fn refused(what: &str, result: vk::Result) -> Refused {
     Refused(format!("{what}: {result}"))
 }
 
-/// The present mode of a swapchain over a surface offering `modes` (the module doc): MAILBOX
-/// where offered, else FIFO, which every surface offers.
+/// The present mode of a swapchain over a surface offering `modes`, honoring
+/// `REIMS_VGPU_PRESENT_MODE` (`immediate` | `mailbox` | `fifo`) when set, else MAILBOX where
+/// offered, else FIFO.
 fn present_mode(modes: &[vk::PresentModeKHR]) -> vk::PresentModeKHR {
-    if modes.contains(&vk::PresentModeKHR::MAILBOX) {
-        vk::PresentModeKHR::MAILBOX
-    } else {
-        vk::PresentModeKHR::FIFO
+    let pref = std::env::var("REIMS_VGPU_PRESENT_MODE").ok();
+    present_mode_for(modes, pref.as_deref())
+}
+
+fn present_mode_for(modes: &[vk::PresentModeKHR], pref: Option<&str>) -> vk::PresentModeKHR {
+    match pref.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        Some("immediate") => {
+            if modes.contains(&vk::PresentModeKHR::IMMEDIATE) {
+                vk::PresentModeKHR::IMMEDIATE
+            } else if modes.contains(&vk::PresentModeKHR::MAILBOX) {
+                vk::PresentModeKHR::MAILBOX
+            } else {
+                vk::PresentModeKHR::FIFO
+            }
+        }
+        Some("fifo") => vk::PresentModeKHR::FIFO,
+        _ => {
+            if modes.contains(&vk::PresentModeKHR::MAILBOX) {
+                vk::PresentModeKHR::MAILBOX
+            } else {
+                vk::PresentModeKHR::FIFO
+            }
+        }
     }
 }
 
@@ -1329,9 +1349,13 @@ mod tests {
     #[test]
     fn mailbox_is_taken_where_offered_else_fifo() {
         use vk::PresentModeKHR as M;
-        assert!(present_mode(&[M::IMMEDIATE, M::FIFO, M::MAILBOX]) == M::MAILBOX);
-        assert!(present_mode(&[M::FIFO, M::FIFO_RELAXED, M::IMMEDIATE]) == M::FIFO);
-        assert!(present_mode(&[M::FIFO]) == M::FIFO);
+        assert!(present_mode_for(&[M::IMMEDIATE, M::FIFO, M::MAILBOX], None) == M::MAILBOX);
+        assert!(present_mode_for(&[M::FIFO, M::FIFO_RELAXED, M::IMMEDIATE], None) == M::FIFO);
+        assert!(present_mode_for(&[M::FIFO], None) == M::FIFO);
+        assert!(
+            present_mode_for(&[M::FIFO, M::IMMEDIATE], Some("immediate")) == M::IMMEDIATE
+        );
+        assert!(present_mode_for(&[M::FIFO, M::MAILBOX], Some("fifo")) == M::FIFO);
     }
 
     /// A present is known complete once an image presented at it or after it is taken again, and

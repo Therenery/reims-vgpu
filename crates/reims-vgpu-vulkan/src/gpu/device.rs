@@ -1276,10 +1276,18 @@ impl GpuDevice<VulkanPlatform> for VulkanDevice {
         };
         let space = Arc::new(metal_space::texture(kind));
         let token: rt::RangeToken = Box::new(Arc::clone(&space));
-        let made = create(sel, Policy::Dies, Nil::Memory, || {
-            (self.raw.new_texture_with_range_token(&desc, token))
-                .map_err(|e| format_refused(sel, "a texture of", raw, e))
-        })?;
+        let made = match self.raw.new_texture_with_range_token(&desc, token) {
+            Ok(t) => Some(t),
+            Err(ref e @ rt::Error::Unsupported(ref u))
+                if u.feature == metal2vulkan::error::Feature::Format =>
+            {
+                log::warn!("{sel} returning nil for unsupported format {raw}: {e}");
+                return Ok(None);
+            }
+            Err(e) => create(sel, Policy::Dies, Nil::Memory, || {
+                Err(format_refused(sel, "a texture of", raw, e))
+            })?,
+        };
         if made.is_some() {
             fields.made_unprotected(sel);
         }

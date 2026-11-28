@@ -20,9 +20,27 @@ constexpr UInt32 probeClientType = 0x524d0005;
 constexpr UInt32 probeVersionSelector = 0x524d0000;
 using OpenClient = IOReturn (*)(IOService *, task_t, void *, UInt32,
                                OSDictionary *, IOUserClient **);
+using CopyProperty = OSObject *(*)(const IORegistryEntry *, const OSSymbol *);
 OpenClient originalOpen;
+CopyProperty originalCopyProperty;
 IONotifier *acceleratorNotification;
 IOService *selectedAccelerator;
+
+bool isIconServicesProcess() {
+    char name[64] {};
+    proc_selfname(name, sizeof(name));
+    return strncmp(name, "iconservices", 12) == 0;
+}
+
+OSObject *hookCopyProperty(const IORegistryEntry *entry, const OSSymbol *key) {
+    OSObject *result = originalCopyProperty ? originalCopyProperty(entry, key) : nullptr;
+    if (entry == selectedAccelerator && key && key->isEqualTo("MetalPluginName") &&
+        isIconServicesProcess()) {
+        if (result) result->release();
+        return OSString::withCString("AppleParavirtGPUMetal");
+    }
+    return result;
+}
 bool globalMetalEnabled;
 uint32_t nextTraceClient, traceRecords;
 using AsyncResult = IOReturn (*)(OSAsyncReference64, IOReturn, io_user_reference_t *, UInt32);
@@ -1163,7 +1181,9 @@ IOReturn asyncResultOptions(OSAsyncReference64 reference, IOReturn result,
 IOReturn openClient(IOService *provider, task_t task, void *security, UInt32 type,
                      OSDictionary *properties, IOUserClient **handler) {
     if (provider != selectedAccelerator ||
-        (type != probeClientType && !(__atomic_load_n(&globalMetalEnabled, __ATOMIC_ACQUIRE) && type == 5)))
+        (type != probeClientType &&
+         (!(__atomic_load_n(&globalMetalEnabled, __ATOMIC_ACQUIRE) && type == 5) ||
+          isIconServicesProcess())))
         return originalOpen(provider, task, security, type, properties, handler);
     if (!handler) return kIOReturnBadArgument;
     *handler = nullptr;
@@ -1217,6 +1237,17 @@ bool matched(void *, void *, IOService *service, IONotifier *) {
         return true;
     }
     bool installed = KernelPatcher::routeVirtual(service, index, openClient, &originalOpen);
+    using CopyPropMember = OSObject *(IORegistryEntry::*)(const OSSymbol *) const;
+    CopyPropMember copyPropMember =
+        static_cast<CopyPropMember>(&IORegistryEntry::copyProperty);
+    struct { uintptr_t entry; intptr_t adjustment; } cpRep {};
+    static_assert(sizeof(copyPropMember) == sizeof(cpRep), "unsupported member-pointer ABI");
+    memcpy(&cpRep, &copyPropMember, sizeof(copyPropMember));
+    if ((cpRep.entry & 1) && !cpRep.adjustment &&
+        (cpRep.entry - 1) % sizeof(uintptr_t) == 0) {
+        size_t cpIndex = (cpRep.entry - 1) / sizeof(uintptr_t);
+        KernelPatcher::routeVirtual(service, cpIndex, hookCopyProperty, &originalCopyProperty);
+    }
     MachInfo::setKernelWriting(false, KernelPatcher::kernelWriteLock);
     SYSLOG("init", "diagnostic client interceptor %s", installed ? "installed" : "unavailable");
     if (installed && callbacksRouted && checkKernelArgument("-reimsmetal")) {

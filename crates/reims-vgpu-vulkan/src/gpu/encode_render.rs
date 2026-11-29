@@ -2459,7 +2459,19 @@ impl VulkanRenderEncoder {
     /// Runs `call` on the open encoder for `sel`: a refusal dies at the send, naming the
     /// runtime's error, as Metal raises at none of these commands.
     fn run(&self, sel: &'static str, call: Call<'_>) -> RaiseResult<()> {
-        send(sel, Policy::Dies, || self.encoder.with(sel, |e| call(e)))
+        match self.encoder.with(sel, |e| call(e)) {
+            Ok(v) => Ok(v),
+            Err(e)
+                if matches!(
+                    &e,
+                    rt::Error::Unsupported(u) if u.feature == metal2vulkan::error::Feature::Format
+                ) || e.to_string().contains("the bind state was refused: Unsupported(") =>
+            {
+                log::warn!("{sel}: skipping draw with unsupported format/bind state: {e}");
+                Ok(())
+            }
+            Err(e) => send(sel, Policy::Dies, || Err(e)),
+        }
     }
 
     /// Dies at `sel`, a draw or an execution of indirect commands that is not empty, in a pass

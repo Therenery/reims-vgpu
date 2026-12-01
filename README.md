@@ -2,21 +2,20 @@
 
 > **Intel Arc / WSM Fork (`checkpoint-1`)**
 >
-> Tested on Windows 11 with **Intel Core Ultra 9 285H** (integrated GPU only) / **Intel(R) Arc(TM) 140T GPU (16GB)**, driver `32.0.101.9175`, running **macOS Tahoe 26.3 (`25D125`)** via [`Therenery/WSM`](https://github.com/Therenery/WSM) and [`Therenery/metal2vulkan`](https://github.com/Therenery/metal2vulkan).
->
-> **适用于 Intel 核显 / 锐炫显卡（如 Ultra 9 285H / Arc 140T）的 Windows `reims-vgpu` 适配分支。**
+> **实测平台**：Windows 11 + **Intel Core Ultra 9 285H**（纯核显无独显）/ **Intel(R) Arc(TM) 140T GPU (16GB)**（驱动 `32.0.101.9175`）+ **macOS Tahoe 26.3 (`25D125`)**。
+> 配套仓库：[`Therenery/WSM`](https://github.com/Therenery/WSM) · [`Therenery/metal2vulkan`](https://github.com/Therenery/metal2vulkan)
 
-### Changes vs Upstream (`aljus7/reims-vgpu`)
+### 当前实际状态与我们做了什么（vs 上游 `aljus7/reims-vgpu`）
 
-1. **HiDPI, Cursor & Present Mode (`Checkpoint 1`)**:
-   - Read `REIMS_VGPU_WINDOW_PPI` in `display.rs` to set physical display size / `scale_factor = 2`.
-   - Premultiplied-alpha bilinear cursor resampling in `reims-vgpu-window` (`sdl/cursor.rs`) to eliminate jagged scaled cursors.
-   - Support `REIMS_VGPU_PRESENT_MODE` (`mailbox` / `fifo`).
-2. **Intel Windows Vulkan Stability (`Checkpoint 3`)**:
-   - Return `nil` for unsupported texture formats (e.g., ASTC) on Windows Intel GPUs instead of crashing (`b061319`).
-   - Skip draws with unsupported bind-state formats instead of terminating the VM (`d470084`).
-3. **Experimental WebGL Guest Bridge (`metal-compat`)**:
-   - Route `iconservices*` back to the legacy `AppleParavirtGPUMetal` plugin (`b4d0df2`), enabling `ReimsMetalCompat.kext` + `Lilu.kext` to run WebGL in third-party browsers on macOS Tahoe 26.3.
+1. **HiDPI 缩放、光标抗锯齿与呈现模式（`Checkpoint 1`）**：
+   - `display.rs` 读取 `REIMS_VGPU_WINDOW_PPI` 设置物理尺寸与 `scale_factor = 2`。
+   - `reims-vgpu-window`（`sdl/cursor.rs`）将光标缩放改为预乘 Alpha 双线性插值，消除高分屏下的光标锯齿。
+   - 支持通过 `REIMS_VGPU_PRESENT_MODE` 切换呈现模式（如 `mailbox` / `fifo`）。
+2. **Intel Windows Vulkan 核显防崩溃（`Checkpoint 3`）**：
+   - 针对 Intel 核显不支持的纹理格式（如 ASTC）返回 `nil` 替代直接崩溃（`b061319`）。
+   - 遇到不支持的 `bind-state` 格式时跳过该次绘制，避免直接拉挂整台虚拟机（`d470084`）。
+3. **WebGL 桥接补丁（`metal-compat`，可选实验项）**：
+   - 将 `iconservices*` 路由回原版 `AppleParavirtGPUMetal` 插件（`b4d0df2`），使编译出的 `ReimsMetalCompat.kext` + `Lilu.kext` 在第三方浏览器中可跑通 WebGL（日常主力实例默认不开启，按需通过 OpenCore 注入）。
 
 ---
 

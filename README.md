@@ -1,3 +1,25 @@
+# reims-vgpu for Windows (Intel Arc 140T / WSM Fork)
+
+> **Intel Arc / WSM Fork (`checkpoint-1`)**
+>
+> Tested on Windows 11 with **Intel Core Ultra 9 285H** (integrated GPU only) / **Intel(R) Arc(TM) 140T GPU (16GB)**, driver `32.0.101.9175`, running **macOS Tahoe 26.3 (`25D125`)** via [`Therenery/WSM`](https://github.com/Therenery/WSM) and [`Therenery/metal2vulkan`](https://github.com/Therenery/metal2vulkan).
+>
+> **适用于 Intel 核显 / 锐炫显卡（如 Ultra 9 285H / Arc 140T）的 Windows `reims-vgpu` 适配分支。**
+
+### Changes vs Upstream (`aljus7/reims-vgpu`)
+
+1. **HiDPI, Cursor & Present Mode (`Checkpoint 1`)**:
+   - Read `REIMS_VGPU_WINDOW_PPI` in `display.rs` to set physical display size / `scale_factor = 2`.
+   - Premultiplied-alpha bilinear cursor resampling in `reims-vgpu-window` (`sdl/cursor.rs`) to eliminate jagged scaled cursors.
+   - Support `REIMS_VGPU_PRESENT_MODE` (`mailbox` / `fifo`).
+2. **Intel Windows Vulkan Stability (`Checkpoint 3`)**:
+   - Return `nil` for unsupported texture formats (e.g., ASTC) on Windows Intel GPUs instead of crashing (`b061319`).
+   - Skip draws with unsupported bind-state formats instead of terminating the VM (`d470084`).
+3. **Experimental WebGL Guest Bridge (`metal-compat`)**:
+   - Route `iconservices*` back to the legacy `AppleParavirtGPUMetal` plugin (`b4d0df2`), enabling `ReimsMetalCompat.kext` + `Lilu.kext` to run WebGL in third-party browsers on macOS Tahoe 26.3.
+
+---
+
 # reims-vgpu for Windows
 
 [![License: GPL-2.0-or-later OR LGPL-3.0-or-later](https://img.shields.io/badge/License-GPL--2.0--or--later%20OR%20LGPL--3.0--or--later-blue.svg)](LICENSE)

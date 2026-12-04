@@ -853,7 +853,7 @@ pub fn create<T>(
 /// is placed; a kind whose answer the runtime states is Metal's (`rt::Exactness::Exact`: a
 /// performance or validity kind) or one of Metal's where Metal's own is not one value
 /// (`rt::Exactness::OneOfMetals`) is placed by that statement.
-pub const DIES: [rt::Degradation; 109] = [
+pub const DIES: [rt::Degradation; 108] = [
     rt::Degradation::ReleasedCommandState,
     rt::Degradation::TwoPlaneTextureCopy,
     rt::Degradation::TwoPlaneBufferBlit,
@@ -888,7 +888,6 @@ pub const DIES: [rt::Degradation; 109] = [
     rt::Degradation::NonStrictResidency,
     rt::Degradation::SparseResidency,
     rt::Degradation::DeviceRayIntersection,
-    rt::Degradation::UnorderedFramebufferFetch,
     rt::Degradation::PointGuardBand,
     rt::Degradation::NanDepth,
     rt::Degradation::ClippedDepthPieces,
@@ -1090,7 +1089,7 @@ pub const DIES: [rt::Degradation; 109] = [
 ///   16-bit float format's `half` unblended or so blended, and a 32-bit float format's value, as
 ///   measured. An execution's commands announce it at the commit, which hears nothing and relays
 ///   it. Relayed the first time alone ([`RELAYED_ONCE`]).
-pub const HEARD: [rt::Degradation; 9] = [
+pub const HEARD: [rt::Degradation; 10] = [
     rt::Degradation::HeapTwoPlaneTexture,
     rt::Degradation::MetalLevelBelowHost,
     rt::Degradation::DeviceRoundedResolve,
@@ -1100,12 +1099,13 @@ pub const HEARD: [rt::Degradation; 9] = [
     rt::Degradation::HeapTextureLosslessLayout,
     rt::Degradation::UnmeasuredHeapTextureSize,
     rt::Degradation::HalfOutputPrecision,
+    rt::Degradation::UnorderedFramebufferFetch,
 ];
 
 /// The kinds of [`HEARD`] the runtime would announce once per device but for `announce_each`,
 /// which asks for each occurrence only so a call here can hear it: relayed the first time alone,
 /// as without a sink, so a guest's every pass does not log one ([`notice`]).
-const RELAYED_ONCE: [rt::Degradation; 7] = [
+const RELAYED_ONCE: [rt::Degradation; 8] = [
     rt::Degradation::DeviceRoundedResolve,
     rt::Degradation::OptimizedDepthStencilTexture,
     rt::Degradation::RasterizationRateMap,
@@ -1113,6 +1113,7 @@ const RELAYED_ONCE: [rt::Degradation; 7] = [
     rt::Degradation::HeapTextureLosslessLayout,
     rt::Degradation::UnmeasuredHeapTextureSize,
     rt::Degradation::HalfOutputPrecision,
+    rt::Degradation::UnorderedFramebufferFetch,
 ];
 
 /// The kinds of [`RELAYED_ONCE`] this process relayed.

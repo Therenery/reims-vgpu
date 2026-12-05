@@ -14,7 +14,7 @@
 2. **Intel Windows Vulkan 核显防崩溃与深色模式兜底（`Checkpoint 3`）**：
    - 针对 Intel 核显不支持的纹理格式（如 ASTC / `R8_SRGB`）返回 `nil` 替代直接崩溃（`b061319`）。
    - 遇到不支持的 `bind-state` 格式时跳过该次绘制，避免直接拉挂整台虚拟机（`d470084`）。
-   - `platform.rs` / `answer.rs` 默认启用 `FramebufferFetchPolicy::AcceptUnordered` 降级，将 `UnorderedFramebufferFetch` 转为仅记录不中止，解决 Tahoe 26.7.1 切换深色模式时 `RG16Float + DestinationColor` 触发的 `NotImplemented` 崩溃（可设 `REIMS_VGPU_ORDERED_FB_FETCH=1` 回退严格模式）。
+   - `platform.rs` / `answer.rs` 提供实验性环境变量 `REIMS_VGPU_UNORDERED_FB_FETCH=1`（默认保持 `RequireOrdered`；因 Intel Arc 140T 缺少 `VK_EXT_rasterization_order_attachment_access`，Tahoe 深色模式下的 `RG16Float + DestinationColor` 混合暂不支持）。
 3. **WebGL 桥接补丁（`metal-compat`）**：
    - 将 `iconservices*` 路由回原版 `AppleParavirtGPUMetal` 插件（`b4d0df2`），使 `ReimsMetalCompat.kext` + `Lilu.kext` + `-reimsmetal` 在 Tahoe `26.4+` / `26.7.1` 上默认开启 WebGL 渲染稳定运行。
 

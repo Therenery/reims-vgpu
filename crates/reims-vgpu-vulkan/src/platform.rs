@@ -309,7 +309,7 @@ pub(crate) fn device_options() -> &'static rt::DeviceOptions {
             options.withhold_generated_commands = true;
         }
         options.policy = exact_policy(std::env::var("REIMS_VGPU_EXACT").ok().as_deref());
-        if std::env::var_os("REIMS_VGPU_ORDERED_FB_FETCH").is_none() {
+        if std::env::var_os("REIMS_VGPU_UNORDERED_FB_FETCH").is_some() {
             options.policy.framebuffer_fetch =
                 metal2vulkan::device::FramebufferFetchPolicy::AcceptUnordered;
         }
